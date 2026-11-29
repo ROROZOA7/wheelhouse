@@ -11,6 +11,7 @@ import {
 	currentReviewSurface
 } from '$lib/server/runtime';
 import { fleetyardLink } from '$lib/server/cloud/fleetyard';
+import { cloudSettings } from '$lib/server/cloud/local';
 import { remoteView, viaRelay } from '$lib/server/cloud/remote';
 import { sessionToken } from '$lib/server/session';
 import { featureSettings } from '$lib/server/features';
@@ -24,7 +25,7 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		fleet: await currentFleet(),
 		// Second mates' display names (Wheelhouse's own config; ids stay as they are).
 		mateNames: await readMateNames(),
-		eventsPaused: features.events
+		eventsPaused: features.fleet
 			? await getRuntime().then((r) =>
 					r.configured && r.events ? r.events.view().then((v) => v.settings.paused) : false
 				)
@@ -45,11 +46,16 @@ export const load: LayoutServerLoad = async ({ request }) => {
 		// The plugin that is the review surface, which stands in for the preview helper and board links.
 		reviewSurface: await currentReviewSurface(),
 		// Set when the page came through Wheelhouse Cloud: where previews on this machine open for it.
-		remote: features.remotes ? remoteView(request) : null,
+		remote: features.fleet ? remoteView(request) : null,
+		// This ship has joined a fleet through a gateway (it is paired there), which Fleet's pages
+		// other than its Overview reach through: until then the menu shows them locked.
+		fleetJoined: features.fleet
+			? viaRelay(request) || !!(await cloudSettings().read()).settings.device
+			: false,
 		// The page came through Wheelhouse Cloud: it watches its remote session and recovers in place.
 		relayed: viaRelay(request),
 		// Set when that page is on a machine the cloud product made: the header's way back to Fleetyard.
-		fleetyard: features.remotes ? await fleetyardLink(request) : null,
+		fleetyard: features.fleet ? await fleetyardLink(request) : null,
 		// Issued only to pages Wheelhouse serves; mutating requests must echo it.
 		sessionToken: sessionToken()
 	};

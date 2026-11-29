@@ -1,4 +1,5 @@
 <script lang="ts">
+	import NavSub from './NavSub.svelte';
 	import { onMount } from 'svelte';
 	import type { Section } from '$lib/nav';
 	import * as Tooltip from '$lib/components/ui/tooltip';
@@ -72,8 +73,7 @@
 				: 'this computer';
 
 	let rail = $state(false);
-	let hostedSecondMates = $state(false);
-	// While Fleet is on, adding one is Fleet → Second mates' Launch.
+	// Adding one is Fleet → Second mates' Launch, there while Fleet is on.
 	let fleetArea = $state(false);
 	onMount(() => {
 		rail = document.documentElement.dataset.nav === 'rail';
@@ -82,7 +82,6 @@
 				response.ok ? ((await response.json()) as { enabled?: Record<string, unknown> }) : null
 			)
 			.then((view) => {
-				hostedSecondMates = view?.enabled?.['hosted-second-mates'] === true;
 				fleetArea = view?.enabled?.fleet === true;
 			})
 			.catch(() => {});
@@ -146,7 +145,7 @@
 							{...props}
 							href={s.href}
 							class="nav-item"
-							aria-current={s.on ? 'page' : undefined}
+							aria-current={s.on ? (s.children?.some((c) => c.on) ? 'true' : 'page') : undefined}
 							aria-label={count
 								? `${s.label}, ${count} ${strong || s.key === 'crew' ? 'open' : s.key === 'harbour' ? 'in play' : ''}`.trim()
 								: needsYou
@@ -192,14 +191,15 @@
 						: s.label
 				)}
 			</Tooltip.Root>
+			{#if s.children}<NavSub pages={s.children} label="{s.label} pages" />{/if}
 		{/each}
 
 		<section class="mt-6" aria-labelledby="menu-mates">
 			<div class="flex items-center justify-between px-3 pb-2">
 				<h2 id="menu-mates" class="mono-label">Second mates</h2>
-				{#if hostedSecondMates}
+				{#if fleetArea}
 					<a
-						href={fleetArea ? '/fleet/mates#launch' : '/second-mates/add'}
+						href="/fleet/mates#launch"
 						class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
 						aria-label="Add a second mate"
 						title="Add a second mate"

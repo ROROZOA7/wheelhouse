@@ -5,7 +5,7 @@ import { DEFAULT_GATEWAY, type CloudView } from '$lib/cloud';
 vi.mock('$app/state', () => ({
 	page: {
 		data: { sessionToken: 'session-token' },
-		url: new URL('http://127.0.0.1:4310/remotes')
+		url: new URL('http://127.0.0.1:4310/fleet/remotes')
 	}
 }));
 
@@ -90,7 +90,7 @@ const show = (v: CloudView) => {
 	flushSync();
 };
 
-describe('Remotes', () => {
+describe('Fleet → Remotes', () => {
 	it('through the gateway, says it is already remote and links to the gateway, without the controls', () => {
 		app = mount(Page, {
 			target: document.body,
@@ -299,41 +299,15 @@ describe('Remotes', () => {
 		expect(button('Start')).toBeDefined();
 	});
 
-	it('starts from the default gateway and takes another while none is paired', async () => {
-		const fetch = answering(unpaired({ gateway: 'https://gw.example.org' }));
-		vi.stubGlobal('fetch', fetch);
-		show(unpaired());
-		const input = document.querySelector('input[type="url"]') as HTMLInputElement;
-		expect(input.value).toBe(DEFAULT_GATEWAY);
-		expect(document.body.textContent).toContain('The default gateway.');
-		input.value = 'https://gw.example.org';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-		flushSync();
-		expect(button('Save')!.disabled).toBe(false);
-		document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-		await settle();
-		expect(sent(fetch).body).toEqual({ action: 'gateway', gateway: 'https://gw.example.org' });
-		expect(document.body.textContent).toContain('Your own gateway');
-	});
-
-	it('shows a refused gateway’s reason', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(
-				async () =>
-					new Response(JSON.stringify({ message: 'The gateway must be an https:// URL.' }), {
-						status: 400
-					})
-			)
+	it('shows the gateway set in Fleet → Overview, without asking for one again', () => {
+		show(unpaired({ gateway: 'https://gw.example.org' }));
+		expect(document.querySelector('input[type="url"]')).toBeNull();
+		expect(document.querySelector('[data-testid="gateway"]')!.textContent).toBe(
+			'https://gw.example.org'
 		);
-		show(unpaired());
-		const input = document.querySelector('input[type="url"]') as HTMLInputElement;
-		input.value = 'http://gw.example.org';
-		input.dispatchEvent(new Event('input', { bubbles: true }));
-		flushSync();
-		document.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-		await settle();
-		expect(document.querySelector('[role="alert"]')?.textContent).toContain('must be an https://');
+		expect(
+			document.querySelector('[data-testid="gateway-from-overview"] a')!.getAttribute('href')
+		).toBe('/fleet');
 	});
 
 	it('revokes only after a second click', async () => {
