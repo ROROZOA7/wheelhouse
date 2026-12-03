@@ -88,7 +88,7 @@
 	import { cleared } from '$lib/client/cleared.svelte';
 	import { reactionText } from '$lib/chat/reaction';
 	import { composerBus } from './bus.svelte';
-	import { currentHealth, currentMessages } from '$lib/client/live.svelte';
+	import { currentHealth, currentMessages, live } from '$lib/client/live.svelte';
 	import type { DecisionForm as DecisionFormT, FormAnswer } from '$lib/decisionform';
 	import { HARNESS_NAMES } from '$lib/harness';
 	import { terminalWait } from '$lib/bell';
@@ -110,6 +110,11 @@
 	import FeedbackBatch from './FeedbackBatch.svelte';
 	import { chatBatches, placeBatches, type ChatBatch } from '$lib/chat/batches';
 	import ChatPreview from './ChatPreview.svelte';
+	import SoundingsChatCard from './SoundingsChatCard.svelte';
+	import SoundingsAskCard from './SoundingsAskCard.svelte';
+	import OnItLine from './OnItLine.svelte';
+	import type { SoundingsCard } from '$lib/soundings';
+	import { askId, otherAsks, type SoundingsAsk } from '$lib/chat/soundings';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
 	import { liveReviewOn } from '$lib/client/livereview.svelte';
 	import type { Box } from '$lib/motion';
@@ -267,6 +272,18 @@
 	const allPlaced = $derived(placeDecisions(items, decisions));
 	// Feedback lists sent from a preview, from Wheelhouse's record of what it sent.
 	const batches = $derived(placeBatches(items, chatBatches(currentMessages()?.messages ?? [])));
+	// Soundings reports that want a look: Wheelhouse's own cards, never sent to Firstmate by themselves.
+	const sounded = $derived(placeBatches(items, live.soundings.cards));
+	// What the captain asked Firstmate from Soundings, followed by Wheelhouse's record of what it sent.
+	const sentById = $derived(
+		new Map((currentMessages()?.messages ?? []).map((m) => [m.requestId, m]))
+	);
+	const soundingsAsks = $derived(
+		placeBatches(
+			items,
+			live.soundings.on ? otherAsks(currentMessages()?.messages ?? [], live.soundings.cards) : []
+		)
+	);
 	// Only the decisions drawn hold threads, so a question is never hidden without its card.
 	const shown = $derived([...[...allPlaced.before.values()].flat(), ...allPlaced.end]);
 	const decisionIds = $derived(new Set(shown.map((d) => d.head.cardId)));
@@ -432,6 +449,8 @@
 			chatTags.retags,
 			d.head.taskId
 		);
+	const soundingsTag = (c: Pick<SoundingsCard, 'id'>) =>
+		cardTag(`soundings:${c.id}`, null, 'task', chatTags.retags);
 	const batchTag = (b: ChatBatch) =>
 		cardTag(
 			`batch:${b.id}`,
@@ -483,15 +502,21 @@
 		const decision = (d: Decision) =>
 			push(`d:${d.id}`, [decisionTag(d)], d.head.askedAt, !!d.card && !d.answer);
 		const batch = (b: ChatBatch) => push(`b:${b.id}`, [batchTag(b)], b.at, false);
+		const sounding = (c: SoundingsCard) => push(`s:${c.id}`, [soundingsTag(c)], c.at, false);
+		const ask = (a: SoundingsAsk) => push(`s:${a.id}`, [soundingsTag(a)], a.at, false);
 		items.forEach((it, i) => {
 			for (const d of placed.before.get(i) ?? []) decision(d);
 			for (const b of batches.before.get(i) ?? []) batch(b);
+			for (const c of sounded.before.get(i) ?? []) sounding(c);
+			for (const a of soundingsAsks.before.get(i) ?? []) ask(a);
 			// A session divider is no message: it shows in every thread.
 			if (!discussed.hidden.has(it.id) && it.kind !== 'session')
 				push(it.id, itemThreads(it), it.at, false, it.kind === 'user');
 		});
 		for (const d of placed.end) decision(d);
 		for (const b of batches.end) batch(b);
+		for (const c of sounded.end) sounding(c);
+		for (const a of soundingsAsks.end) ask(a);
 		return out;
 	});
 	const topicsOf = $derived(new Map(entries.map((e) => [e.key, e.topics])));
@@ -624,7 +649,11 @@
 			items,
 			(id) => !discussed.hidden.has(id) && view(id) === 'show',
 			(partId) => forms.has(partId),
-			(i) => !!placed.before.get(i)?.length || !!batches.before.get(i)?.length
+			(i) =>
+				!!placed.before.get(i)?.length ||
+				!!batches.before.get(i)?.length ||
+				!!sounded.before.get(i)?.length ||
+				!!soundingsAsks.before.get(i)?.length
 		)
 	);
 	let openProgress = $state<Record<string, boolean>>({});
@@ -897,6 +926,8 @@
 		void firstmateChat.pending.length;
 		void attachments.drafts.length;
 		void placed.end.length;
+		void sounded.end.length;
+		void soundingsAsks.end.length;
 		void discussed.hidden.size;
 		stick = nearBottom() && !holding && !bringing;
 	});
@@ -909,6 +940,8 @@
 		void firstmateChat.pending.length;
 		void attachments.drafts.length;
 		void placed;
+		void sounded;
+		void soundingsAsks;
 		void discussed;
 		void firstmateChat.resets;
 		// Checked again once drawn: a decision may have been brought into view meanwhile.
@@ -948,7 +981,9 @@
 		for (let k = j + 1; k <= i; k++)
 			if (
 				(placed.before.get(k) ?? []).some((d) => view(`d:${d.id}`) !== 'hide') ||
-				(batches.before.get(k) ?? []).some((b) => view(`b:${b.id}`) !== 'hide')
+				(batches.before.get(k) ?? []).some((b) => view(`b:${b.id}`) !== 'hide') ||
+				(sounded.before.get(k) ?? []).some((c) => view(`s:${c.id}`) !== 'hide') ||
+				(soundingsAsks.before.get(k) ?? []).some((a) => view(`s:${a.id}`) !== 'hide')
 			)
 				return false;
 		const a = items[j];
@@ -1406,6 +1441,24 @@
 	{/if}
 {/snippet}
 
+{#snippet soundingsEntry(c: SoundingsCard)}
+	{#if view(`s:${c.id}`) === 'show'}
+		<div class="flex flex-col gap-1">
+			<div class="msg-tagline">{@render tagOf(soundingsTag(c), `soundings:${c.id}`)}</div>
+			<SoundingsChatCard card={c} message={sentById.get(askId(c)) ?? null} {token} now={live.now} />
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet askEntry(a: SoundingsAsk)}
+	{#if view(`s:${a.id}`) === 'show'}
+		<div class="flex flex-col gap-1">
+			<div class="msg-tagline">{@render tagOf(soundingsTag(a), `soundings:${a.id}`)}</div>
+			<SoundingsAskCard ask={a} now={live.now} />
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet tagOf(tag: Tag, key: string)}
 	<ThreadTag
 		{tag}
@@ -1747,6 +1800,8 @@
 					{@const v = view(item.id)}
 					{#each placed.before.get(i) ?? [] as d (d.id)}{@render decisionEntry(d)}{/each}
 					{#each batches.before.get(i) ?? [] as b (b.id)}{@render batchEntry(b)}{/each}
+					{#each sounded.before.get(i) ?? [] as c (c.id)}{@render soundingsEntry(c)}{/each}
+					{#each soundingsAsks.before.get(i) ?? [] as a (a.id)}{@render askEntry(a)}{/each}
 					{@const pr = progress.get(item.id)}
 					{#if discussed.hidden.has(item.id)}
 						<!-- In its decision's thread. -->
@@ -2082,6 +2137,8 @@
 
 				{#each placed.end as d (d.id)}{@render decisionEntry(d)}{/each}
 				{#each batches.end as b (b.id)}{@render batchEntry(b)}{/each}
+				{#each sounded.end as c (c.id)}{@render soundingsEntry(c)}{/each}
+				{#each soundingsAsks.end as a (a.id)}{@render askEntry(a)}{/each}
 				{#each chatPending as p, pi (p.id)}
 					{@const grouped = pi > 0 || lastItem?.kind === 'user'}
 					{@const reply = parseReply(p.text)}
@@ -2234,6 +2291,7 @@
 				>
 			</p>
 		{/if}
+		<OnItLine {tasks} now={live.now} />
 		<Composer
 			onvault={() => addSecret(null)}
 			{via}
