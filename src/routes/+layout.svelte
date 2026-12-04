@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount, untrack } from 'svelte';
-	import { afterNavigate, invalidateAll, onNavigate, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, invalidateAll, onNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { currentCrew, live } from '$lib/client/live.svelte';
 	import { inbox } from '$lib/client/inbox.svelte';
@@ -28,6 +28,7 @@
 	import LiveView from '$lib/components/firstmate/live/LiveView.svelte';
 	import { calls } from '$lib/client/calls.svelte';
 	import { liveCall } from '$lib/client/livecall.svelte';
+	import { reviewReturn } from '$lib/client/livereview.svelte';
 	import * as Tooltip from '$lib/components/ui/tooltip';
 
 	let { children } = $props();
@@ -113,6 +114,15 @@
 		untrack(() => void liveCall.start((page.data.sessionToken as string) ?? ''));
 	});
 	const livemode = $derived(liveCall.shown && !bare);
+
+	// A live review opened from this tab has sent its result to Firstmate: on to the chat, where
+	// its card is, as Live mode does when a call ends with its briefing.
+	$effect(() => {
+		const messages = live.messages?.messages;
+		if (!messages || bare) return;
+		const here = page.url.pathname;
+		if (untrack(() => reviewReturn(messages, here)) && here !== '/') void goto('/');
+	});
 
 	// Soundings (experimental): this page's trouble goes to the Health page, from when it is turned on.
 	$effect(() => {

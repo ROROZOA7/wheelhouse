@@ -6,6 +6,8 @@ import {
 	packMessage,
 	plainNote,
 	quickPack,
+	REVIEW_ANSWER_ID,
+	reviewResultIn,
 	timelineLines,
 	type Note,
 	type Pack,
@@ -45,6 +47,43 @@ export const liveReviewHref = (
 	taskId: string,
 	back = location.pathname + location.search
 ): string => `/tasks/${encodeURIComponent(taskId)}/live?back=${encodeURIComponent(back)}`;
+
+/**
+ * The live reviews this tab opened, each with the page it was opened from.
+ * Kept in memory only: a tab `window.open` makes gets a copy of this one's
+ * session storage, and the review's panel must not act on it.
+ */
+const opened = $state<{ list: { taskId: string; at: number; from: string }[] }>({ list: [] });
+/** A review opened here is forgotten after this long without a result. */
+const OPENED_MS = 6 * 60 * 60_000;
+
+/** A live review of `taskId` opened from this tab, on the page it is on now. */
+export function reviewOpened(taskId: string, from = location.pathname, now = Date.now()): void {
+	opened.list = [
+		...opened.list.filter((r) => r.taskId !== taskId && now - r.at < OPENED_MS),
+		{ taskId, at: now, from }
+	];
+}
+
+/**
+ * Whether this tab goes to the chat now: a review it opened has sent its
+ * result to Firstmate (whose card the chat shows) and the tab is still on the
+ * page the review was opened from. A review whose result is in is forgotten,
+ * whether the tab goes or the captain has moved on.
+ */
+export function reviewReturn(
+	messages: Parameters<typeof reviewResultIn>[2],
+	here: string,
+	now = Date.now()
+): boolean {
+	if (!opened.list.length) return false;
+	// A little slack for the server's clock, which stamps the message.
+	const done = opened.list.filter((r) => reviewResultIn(r.taskId, r.at - 30_000, messages));
+	const stale = opened.list.filter((r) => now - r.at >= OPENED_MS);
+	if (!done.length && !stale.length) return false;
+	opened.list = opened.list.filter((r) => !done.includes(r) && !stale.includes(r));
+	return done.some((r) => r.from === here);
+}
 
 /** What the recorder in the page sends (see server/livereview/recorder.js). */
 interface FrameMessage {
@@ -1131,7 +1170,7 @@ export class LiveReviewSession {
 					method: 'POST',
 					headers: {
 						'content-type': 'application/json',
-						'idempotency-key': `review-${crypto.randomUUID()}`,
+						'idempotency-key': `${REVIEW_ANSWER_ID}${crypto.randomUUID()}`,
 						[SESSION_HEADER]: this.token
 					},
 					body: JSON.stringify({

@@ -799,6 +799,107 @@ describe('preview feedback in the chat', () => {
 		live.messages = null;
 	});
 
+	it('sums a live review up in the chat when it ends: the verdict, what was said and done, the way back', async () => {
+		const { live } = await import('$lib/client/live.svelte');
+		const { approvalMessage, packMessage } = await import('$lib/livereview');
+		const message = (requestId: string, text: string, m: string) => ({
+			requestId,
+			text,
+			taskId: 'lumen-share',
+			submittedAt: at(m),
+			delivery: 'delivered',
+			deliveryDetail: null,
+			acknowledged: null,
+			noteId: 'n1',
+			reply: null
+		});
+		const points = ['Bigger heading', 'Copy link', 'Expiry', 'Empty state', 'Footer', 'Colours'];
+		live.messages = {
+			schema: 'wheelhouse-messages.v1',
+			available: true,
+			reason: null,
+			receiptsAt: null,
+			receiptsError: null,
+			messages: [
+				message(
+					'wh-pack',
+					packMessage(
+						{ id: 'lumen-share', title: 'Share links' },
+						'http://127.0.0.1:5240/',
+						{ duration: 130_000, remarks: 3, clicks: 4, pages: 1 },
+						{
+							summary: 'Sharing works, but the heading is lost.',
+							lines: points.map((title, i) => ({
+								severity: i ? 'should' : 'must',
+								title,
+								detail: 'Fix it.',
+								where: null,
+								quote: '',
+								at: null,
+								shot: null
+							})),
+							errors: [],
+							openQuestions: []
+						},
+						'/state/live-review/x/session.json'
+					),
+					'10'
+				),
+				message(
+					'wh-ok',
+					approvalMessage({ id: 'lumen-share', title: 'Share links' }, 'http://127.0.0.1:5240/', [
+						'Lovely work.'
+					]),
+					'22'
+				)
+			]
+		} as never;
+		state.page.data = { inbox: view([]), sessionToken: 't' };
+		start(BASE);
+		const [changes, approved] = document.querySelectorAll<HTMLElement>('[data-live-review]');
+		expect(changes.dataset.liveReview).toBe('changes');
+		expect(changes.textContent).toContain('To Firstmate · live review');
+		expect(changes.textContent).toContain('2:10');
+		expect(changes.querySelector('[data-live-review-verdict]')!.textContent).toBe(
+			'Changes requested'
+		);
+		expect(changes.querySelector('[data-live-review-said]')!.textContent!.trim()).toBe(
+			'3 remarks · 4 clicks · 1 page'
+		);
+		expect(changes.textContent).toContain('Sharing works, but the heading is lost.');
+		// The first points, the rest counted.
+		const shown = changes.querySelectorAll('[data-live-review-points] li');
+		expect(shown).toHaveLength(5);
+		expect(shown[0].textContent).toContain('Must fix');
+		expect(shown[0].textContent).toContain('Bigger heading. Fix it.');
+		expect(changes.textContent).toContain('and 1 more point');
+		const links = changes.querySelector('[data-live-review-links]')!;
+		expect(links.querySelector('a')!.getAttribute('href')).toBe('/tasks/lumen-share?tab=preview');
+		expect(links.querySelector('[data-live-review-session]')!.textContent).toContain(
+			'/state/live-review/x/session.json'
+		);
+		expect(changes.textContent).toContain('Sent to Firstmate');
+
+		expect(approved.dataset.liveReview).toBe('approved');
+		expect(approved.querySelector('[data-live-review-verdict]')!.textContent).toBe('Approved');
+		expect(approved.textContent).toContain('Notes you took (not blocking)');
+		expect(approved.textContent).toContain('Lovely work.');
+		expect(approved.querySelector('[data-live-review-said]')).toBeNull();
+		// Each where it was sent among the messages.
+		const order = [
+			...document.querySelectorAll<HTMLElement>('[data-bubble], [data-feedback-batch]')
+		].map((el) => el.dataset.liveReview ?? el.textContent?.trim());
+		expect(order).toEqual([
+			'Morning.',
+			'Morning, Captain.',
+			'changes',
+			'Thanks.',
+			'Understood.',
+			'approved'
+		]);
+		live.messages = null;
+	});
+
 	it('shows a plugin’s feedback list as the captain’s card too, naming the plugin and what it is about', async () => {
 		const { live } = await import('$lib/client/live.svelte');
 		const { pluginBatchText } = await import('$lib/previewhelper');

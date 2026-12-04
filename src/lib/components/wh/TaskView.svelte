@@ -33,7 +33,7 @@
 	import Lightbox from '$lib/components/wh/Lightbox.svelte';
 	import LivePreview from '$lib/components/wh/LivePreview.svelte';
 	import PreviewWindow from '$lib/components/wh/PreviewWindow.svelte';
-	import { liveReviewHref, liveReviewOn } from '$lib/client/livereview.svelte';
+	import { liveReviewHref, liveReviewOn, reviewOpened } from '$lib/client/livereview.svelte';
 	import PreviewActions from '$lib/components/wh/plugins/PreviewActions.svelte';
 	import PreviewHelper from '$lib/components/wh/PreviewHelper.svelte';
 	import type { Pointer } from '$lib/previewhelper';
@@ -765,6 +765,7 @@
 							href={liveReviewHref(task.id, page.url.pathname + page.url.search)}
 							target="_blank"
 							rel="noopener"
+							onclick={() => reviewOpened(task.id)}
 							class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-md bg-sea px-3.5 text-sm font-semibold text-on-accent hover:bg-sea/90"
 							><span class="size-2.5 rounded-full bg-danger ring-2 ring-on-accent/70"></span>Start
 							review</a

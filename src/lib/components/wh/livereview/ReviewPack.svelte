@@ -244,7 +244,7 @@
 					<p class="mt-1 text-xs text-muted-foreground">
 						Sent to Firstmate, which passes the pack to this task’s worker. The session and
 						screenshots are kept in
-						<span class="font-mono break-all">{p.sent.dir}</span>.
+						<span class="font-mono break-all">{p.sent.dir}</span>. Taking you back to the chat…
 					</p>
 				</div>
 				<button

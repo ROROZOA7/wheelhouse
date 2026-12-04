@@ -14,11 +14,14 @@
  * as a card (`packMessage`, previewhelper.ts `parseBatch`): the captain's
  * request for changes. Approving instead sends the captain's go for the task
  * (`approvalMessage`, or an answer to its open sign-off or merge question).
+ * The chat reads either message back as the review's summary card
+ * (`readReviewMessage`), and the Wheelhouse tab the review was opened from
+ * goes to the chat once the result is in (`reviewResultIn`).
  *
  * The shapes the page and the server share, the prompts, and the reading of
  * the scribe's answers live here, pure, so they are unit-tested.
  */
-import { structured } from './previewhelper';
+import { parseBatch, structured } from './previewhelper';
 
 /** A part of the page, as the recorder names it: in plain words, and where it was. */
 export interface PagePart {
@@ -500,6 +503,19 @@ export interface PackLine {
 	shot: string | null;
 }
 
+const SESSION_LEAD = 'Live review session:';
+const SESSION_STATS =
+	/^Live review session: (\d+:\d{2}), (\d+) remarks?, (\d+) clicks?, (\d+) pages?\.(.*)$/;
+const POINT_LINE = /^\d+\. \[(Must fix|Should fix|Could do|Keep)\] (.+)$/;
+const ERRORS_LEAD = 'Seen on the page during the session:';
+const QUESTIONS_LEAD = 'Open questions for the captain:';
+const SESSION_FILE_LEAD = 'The whole session (every click, page, remark and screenshot):';
+const NOTES_LEAD = 'Notes the captain took (not blocking):';
+const APPROVED_HEAD =
+	/^Preview approved for (\S+) \((.+)\): the captain reviewed the preview \(([^)\n]*)\) and approves it\.$/;
+/** The request id an approval sent as the answer to the task's open question goes with. */
+export const REVIEW_ANSWER_ID = 'review-';
+
 /**
  * The one message the pack goes to Firstmate as, for the same task: the
  * preview batch's head and tail (so the chat shows it as a feedback card, see
@@ -515,7 +531,7 @@ export function packMessage(
 ): string {
 	const out = [
 		`Preview feedback for ${task.id} (${tidy(task.title)}), sent together from the Preview tab (${url}):`,
-		`Live review session: ${mmss(session.duration)}, ${plural(session.remarks, 'remark')}, ${plural(session.clicks, 'click')}, ${plural(session.pages, 'page')}. ${tidy(pack.summary)}`,
+		`${SESSION_LEAD} ${mmss(session.duration)}, ${plural(session.remarks, 'remark')}, ${plural(session.clicks, 'click')}, ${plural(session.pages, 'page')}. ${tidy(pack.summary)}`,
 		'The captain requests these changes: the preview is not approved yet.'
 	];
 	pack.lines.forEach((l, i) => {
@@ -525,13 +541,12 @@ export function packMessage(
 		if (l.shot) out.push(`   Screenshot: ${l.shot}`);
 	});
 	if (pack.errors.length) {
-		out.push('', 'Seen on the page during the session:', ...pack.errors.map((e) => `- ${e}`));
+		out.push('', ERRORS_LEAD, ...pack.errors.map((e) => `- ${e}`));
 	}
 	if (pack.openQuestions.length) {
-		out.push('', 'Open questions for the captain:', ...pack.openQuestions.map((q) => `- ${q}`));
+		out.push('', QUESTIONS_LEAD, ...pack.openQuestions.map((q) => `- ${q}`));
 	}
-	if (sessionFile)
-		out.push('', `The whole session (every click, page, remark and screenshot): ${sessionFile}`);
+	if (sessionFile) out.push('', `${SESSION_FILE_LEAD} ${sessionFile}`);
 	out.push(
 		'',
 		'Firstmate: pass these to this task’s worker, the same task (start no new one). You may add notes of your own, marked as yours.'
@@ -553,9 +568,119 @@ export function approvalMessage(
 		`Preview approved for ${task.id} (${tidy(task.title)}): the captain reviewed the preview (${url}) and approves it.`,
 		'This is the captain’s go for its pull request: land it under this project’s rules.'
 	];
-	if (notes.length)
-		out.push('', 'Notes the captain took (not blocking):', ...notes.map((n) => `- ${tidy(n)}`));
+	if (notes.length) out.push('', NOTES_LEAD, ...notes.map((n) => `- ${tidy(n)}`));
 	return out.join('\n');
+}
+
+/* ------------------------------------------------------ back in the chat */
+
+/** The result of a live review as the chat's card shows it, read back from its message. */
+export interface ReviewSummary {
+	verdict: 'changes' | 'approved';
+	taskId: string;
+	title: string;
+	url: string | null;
+	/** How long it ran (m:ss) and what the captain said and did; null for an approval, which does not say. */
+	duration: string | null;
+	remarks: number | null;
+	clicks: number | null;
+	pages: number | null;
+	summary: string;
+	/** The points for the worker (changes requested), or the notes the captain took (approved). */
+	points: { severity: Severity | null; text: string }[];
+	errors: number;
+	openQuestions: number;
+	/** The session's record, kept as a file when the pack was sent. */
+	session: string | null;
+}
+
+/** The `- ` lines under a heading line, up to the next blank line. */
+function listUnder(lines: string[], heading: string): string[] {
+	const i = lines.indexOf(heading);
+	if (i < 0) return [];
+	const out: string[] = [];
+	for (const l of lines.slice(i + 1)) {
+		if (!l.startsWith('- ')) break;
+		out.push(l.slice(2));
+	}
+	return out;
+}
+
+/**
+ * A message the captain sent read back as a live review's result: the pack
+ * (`packMessage`, the changes requested) or the approval (`approvalMessage`);
+ * null for anything else, a Preview tab's list included.
+ */
+export function readReviewMessage(text: string): ReviewSummary | null {
+	const lines = text.replace(/\r\n?/g, '\n').split('\n');
+	const approved = APPROVED_HEAD.exec(lines[0] ?? '');
+	if (approved) {
+		return {
+			verdict: 'approved',
+			taskId: approved[1],
+			title: approved[2],
+			url: approved[3] || null,
+			duration: null,
+			remarks: null,
+			clicks: null,
+			pages: null,
+			summary: '',
+			points: listUnder(lines, NOTES_LEAD).map((text) => ({ severity: null, text })),
+			errors: 0,
+			openQuestions: 0,
+			session: null
+		};
+	}
+	const batch = parseBatch(text);
+	const stats = SESSION_STATS.exec(lines[1] ?? '');
+	if (!batch?.live || !stats) return null;
+	const severity = Object.fromEntries(
+		Object.entries(SEVERITY_WORDS).map(([k, v]) => [v, k as Severity])
+	);
+	const points = lines.flatMap((l) => {
+		const m = POINT_LINE.exec(l);
+		return m ? [{ severity: severity[m[1]] ?? null, text: m[2] }] : [];
+	});
+	const file = lines.find((l) => l.startsWith(`${SESSION_FILE_LEAD} `));
+	return {
+		verdict: 'changes',
+		taskId: batch.taskId,
+		title: batch.title,
+		url: batch.url,
+		duration: stats[1],
+		remarks: Number(stats[2]),
+		clicks: Number(stats[3]),
+		pages: Number(stats[4]),
+		summary: stats[5].trim(),
+		points,
+		errors: listUnder(lines, ERRORS_LEAD).length,
+		openQuestions: listUnder(lines, QUESTIONS_LEAD).length,
+		session: file ? file.slice(SESSION_FILE_LEAD.length + 1).trim() || null : null
+	};
+}
+
+/**
+ * Whether a live review's result for `taskId` has gone to Firstmate since
+ * `since` (ms), among the messages Wheelhouse sent: the pack or the approval
+ * as a message, or the approval as the answer to the task's open question
+ * (sent with a `review-` request id).
+ */
+export function reviewResultIn(
+	taskId: string,
+	since: number,
+	messages: readonly {
+		requestId: string;
+		text: string;
+		taskId: string | null;
+		submittedAt: string;
+	}[]
+): boolean {
+	return messages.some(
+		(m) =>
+			m.taskId === taskId &&
+			Date.parse(m.submittedAt) >= since &&
+			(m.requestId.startsWith(REVIEW_ANSWER_ID) || readReviewMessage(m.text)?.taskId === taskId)
+	);
 }
 
 /* ------------------------------------------------------------ requests */

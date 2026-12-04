@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { approvalMessage } from '../livereview';
 import { batchText, pluginBatchText } from '../previewhelper';
 import type { BridgeMessage } from '../types';
 import { actedOn, chatBatches, placeBatches } from './batches';
@@ -73,8 +74,22 @@ describe('actedOn', () => {
 			'Live review session: 02:10, 3 remarks, 4 clicks, 1 page. Tidy.',
 			'1. [Should fix] Bigger heading. It is small.'
 		].join('\n');
-		expect(chatBatches([msg({ text })])[0].batch.live).toBe(true);
+		const [b] = chatBatches([msg({ text })]);
+		expect(b.batch.live).toBe(true);
+		expect(b.review).toMatchObject({ verdict: 'changes', remarks: 3, duration: '02:10' });
 		expect(chatBatches([msg({})])[0].batch.live).toBeUndefined();
+		expect(chatBatches([msg({})])[0].review).toBeNull();
+	});
+
+	it('keeps a live review’s approval too, summed up, with the notes the captain took', () => {
+		const text = approvalMessage({ id: 'lumen-share', title: 'Share links' }, 'http://h/', [
+			'Lovely.'
+		]);
+		const [b] = chatBatches([msg({ text, acknowledged: true })]);
+		expect(b.review).toMatchObject({ verdict: 'approved', taskId: 'lumen-share' });
+		expect(b.batch).toMatchObject({ taskId: 'lumen-share', title: 'Share links', live: true });
+		expect(b.batch.items).toEqual([{ text: 'Lovely.', points: null }]);
+		expect(b.status).toBe('Seen by Firstmate, as your go for its pull request');
 	});
 });
 

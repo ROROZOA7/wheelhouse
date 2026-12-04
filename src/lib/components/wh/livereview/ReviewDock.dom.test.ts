@@ -439,6 +439,49 @@ describe('ReviewDock', () => {
 		expect(sent.text).toContain('Lovely work.');
 		expect(lastState()).toMatchObject({ approved: true });
 		expect(document.querySelector('[data-review-approve]')).toBeNull();
+		// A moment to see it went, then the tab goes back to the chat, where the review's card is.
+		expect(document.querySelector('[data-review-approved]')!.textContent).toContain(
+			'Taking you back to the chat'
+		);
+		expect(told.some((m) => m.type === 'leave')).toBe(false);
+		await vi.waitFor(() => expect(told).toContainEqual({ __wh: 1, type: 'leave', to: '/' }), {
+			timeout: 3000
+		});
+	});
+
+	it('sends the pack of changes, then goes back to the chat', async () => {
+		const calls = serve({
+			'/api/tasks/lumen-signup/livereview': (init) =>
+				JSON.parse(String(init?.body)).action === 'save'
+					? ok({
+							dir: '/state/live-review/x',
+							session: '/state/live-review/x/session.json',
+							shots: {}
+						})()
+					: ok({ message: 'No scribe here.' }, 503)(),
+			'/api/firstmate/messages': ok({}, 201)
+		});
+		open();
+		note('The checkout button is hidden on small screens.');
+		button('Request changes').click();
+		flushSync();
+		await vi.waitFor(() => expect(document.querySelector('[data-review-send]')).not.toBeNull());
+		await vi.waitFor(() =>
+			expect(document.querySelector<HTMLButtonElement>('[data-review-send]')!.disabled).toBe(false)
+		);
+		document.querySelector<HTMLButtonElement>('[data-review-send]')!.click();
+		await vi.waitFor(() =>
+			expect(document.querySelector('[data-review-pack]')!.textContent).toContain(
+				'Taking you back to the chat'
+			)
+		);
+		const sent = calls.find((c) => c.url === '/api/firstmate/messages')!.body as { text: string };
+		expect(sent.text).toContain(
+			'The whole session (every click, page, remark and screenshot): /state/live-review/x/session.json'
+		);
+		await vi.waitFor(() => expect(told).toContainEqual({ __wh: 1, type: 'leave', to: '/' }), {
+			timeout: 3000
+		});
 	});
 
 	it('approves by answering the task’s open merge question, as the Decisions page does', async () => {
@@ -459,6 +502,15 @@ describe('ReviewDock', () => {
 		await vi.waitFor(() => expect(document.querySelector('[data-review-approved]')).not.toBeNull());
 		const answer = calls.find((c) => c.url === '/api/inbox' && c.body)!.body;
 		expect(answer).toMatchObject({ cardId: 'lumen-signup:merge-pr', choice: 'approve' });
+		// Sent as the review's, so the Wheelhouse tab it was opened from knows the result is in.
+		const key = new Headers(
+			(
+				vi
+					.mocked(fetch)
+					.mock.calls.find((c) => (c[1] as RequestInit)?.method === 'POST')![1] as RequestInit
+			).headers
+		).get('idempotency-key');
+		expect(key).toMatch(/^review-/);
 		expect(document.querySelector('[data-review-approved]')!.textContent).toContain(
 			'answering its open question'
 		);
@@ -477,6 +529,8 @@ describe('ReviewDock', () => {
 			)
 		);
 		expect(document.querySelector('[data-review-approved]')).toBeNull();
+		await new Promise((r) => setTimeout(r, 2000));
+		expect(told.some((m) => m.type === 'leave')).toBe(false);
 	});
 
 	it('speaks the scribe’s answer in the voice chosen in Settings → Voice', async () => {

@@ -1246,9 +1246,14 @@
 			pick(!!m.on);
 		} else if (m.type === 'leave') {
 			// Back to Wheelhouse: the preview opened in a tab of its own, so close it; the Wheelhouse tab
-			// it came from is still there. A tab the browser will not close goes to Wheelhouse instead.
+			// it came from is still there. A tab the browser will not close goes to Wheelhouse instead:
+			// to `to` (the chat, once the result has gone), else the page it was opened from.
+			const to =
+				typeof m.to === 'string' && /^\/(?!\/)/.test(m.to) && !m.to.includes('\\')
+					? m.to
+					: REVIEW.back;
 			window.close();
-			setTimeout(() => location.assign(PARENT + REVIEW.back), 250);
+			setTimeout(() => location.assign(PARENT + to), 250);
 		} else if (m.type === 'gettext') {
 			// What the page says right now, for the scribe to answer questions about it (never typed values).
 			const text = (document.body ? document.body.innerText : '')
