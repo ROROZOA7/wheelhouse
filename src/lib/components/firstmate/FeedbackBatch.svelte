@@ -128,11 +128,10 @@
 								data-live-review-verdict
 								><Wrench class="size-3.5" aria-hidden="true" />Changes requested</b
 							>{/if}
-						<span class="text-muted-foreground">·</span>
-						<a href="{taskHref}?tab=preview" class="min-w-0 font-medium hover:underline"
-							>{review.title}</a
-						>
 					</p>
+					<a href="{taskHref}?tab=preview" class="mt-0.5 block text-sm font-medium hover:underline"
+						>{review.title}</a
+					>
 					{#if said}<p class="mt-1 text-xs text-muted-foreground" data-live-review-said>
 							{said}
 						</p>{/if}
@@ -151,7 +150,7 @@
 							{#each review.points.slice(0, SHOWN) as p, i (i)}
 								<li class="flex gap-2">
 									{#if p.severity}<span
-											class="mt-px shrink-0 rounded border px-1.5 font-mono text-[10px] leading-[1.1rem] tracking-[0.08em] whitespace-nowrap uppercase {p.severity ===
+											class="mt-px shrink-0 self-start rounded border px-1.5 font-mono text-[10px] leading-[1.1rem] tracking-[0.08em] whitespace-nowrap uppercase {p.severity ===
 											'must'
 												? 'border-danger/40 text-danger'
 												: 'text-muted-foreground'}">{SEVERITY[p.severity]}</span
@@ -180,7 +179,9 @@
 								class="inline-flex min-w-0 items-center gap-1 text-muted-foreground"
 								title={review.session}
 								data-live-review-session
-								><FileText class="size-3.5 shrink-0" aria-hidden="true" />Session kept in
+								><FileText class="size-3.5 shrink-0" aria-hidden="true" /><span
+									class="shrink-0 whitespace-nowrap">Session kept in</span
+								>
 								<span class="truncate font-mono">{review.session}</span></span
 							>
 						{/if}
