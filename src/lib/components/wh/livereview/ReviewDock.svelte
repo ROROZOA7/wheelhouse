@@ -35,7 +35,9 @@
 	 * and **Request changes** makes the pack of what to change, for this task's
 	 * worker. The scribe answers out loud (in the voice chosen in Settings →
 	 * Voice) or in text only. **Wheelhouse** closes the preview's tab, back to
-	 * the Wheelhouse it was opened from (`back`).
+	 * the Wheelhouse it was opened from (`back`). Once the approval or the
+	 * pack has gone to Firstmate, the tab closes by itself after a moment and
+	 * the captain is back in the chat, where the review's card is.
 	 *
 	 * `from` is the page's origin (the recording proxy's), the only window it
 	 * talks to. The session is kept in this tab, so it carries on when the page
@@ -51,6 +53,8 @@
 
 	// svelte-ignore state_referenced_locally
 	const key = `wh-live-review:${taskId}`;
+	/** How long the sent result shows before the tab goes back to the chat. */
+	const RETURN_MS = 1800;
 	const kept = {
 		get(): string | null {
 			try {
@@ -157,6 +161,13 @@
 	$effect(() => {
 		const json = s.save();
 		const t = setTimeout(() => kept.set(json), 300);
+		return () => clearTimeout(t);
+	});
+	// The result has gone to Firstmate: a moment to see it went, then back to the chat, where its card is.
+	const finished = $derived(!!s.approved || !!s.pack?.sent);
+	$effect(() => {
+		if (!finished) return;
+		const t = setTimeout(() => tell({ type: 'leave', to: '/' }), RETURN_MS);
 		return () => clearTimeout(t);
 	});
 	// A notice shows for a while, then goes.
@@ -723,7 +734,7 @@
 				<p class="mt-1 text-xs text-muted-foreground">
 					Sent to Firstmate as your go for this task’s pull request{s.approved.how === 'answer'
 						? ', answering its open question'
-						: ''}. You can close this tab.
+						: ''}. Taking you back to the chat…
 				</p>
 			</div>
 		{:else}

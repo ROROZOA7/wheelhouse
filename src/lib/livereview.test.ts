@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	aboutWhat,
+	approvalMessage,
 	askedTheScribe,
 	mmss,
 	packMessage,
@@ -9,14 +10,16 @@ import {
 	readAnswer,
 	readNotes,
 	readPack,
+	readReviewMessage,
 	readReviewRequest,
+	reviewResultIn,
 	shortTitle,
 	timelineLines,
 	type PagePart,
 	type Remark,
 	type ReviewEvent
 } from './livereview';
-import { parseBatch } from './previewhelper';
+import { batchText, parseBatch } from './previewhelper';
 
 const part = (label: string, selector = `#${label}`): PagePart => ({
 	label,
@@ -253,6 +256,122 @@ describe('packMessage', () => {
 				points: 'the “save” button on /settings'
 			}
 		]);
+	});
+});
+
+describe('readReviewMessage', () => {
+	const pack = (sessionFile: string | null) =>
+		packMessage(
+			{ id: 'wh-task', title: 'Settings (beta) page' },
+			'http://127.0.0.1:5000/',
+			{ duration: 125_000, remarks: 3, clicks: 1, pages: 2 },
+			{
+				summary: 'Saving is broken.',
+				lines: [
+					{
+						severity: 'must',
+						title: 'Save does nothing',
+						detail: 'Make Save save.',
+						where: 'the “save” button on /settings',
+						quote: 'nothing happened',
+						at: '0:21',
+						shot: null
+					},
+					{
+						severity: 'none',
+						title: 'The layout',
+						detail: 'Keep it.',
+						where: null,
+						quote: '',
+						at: null,
+						shot: null
+					}
+				],
+				errors: ['0:20 on /settings: Console error: boom'],
+				openQuestions: ['Should Save close the page?']
+			},
+			sessionFile
+		);
+
+	it('reads a pack back as the review summed up: changes requested, with what was said and done', () => {
+		expect(readReviewMessage(pack('/state/live-review/x/session.json'))).toEqual({
+			verdict: 'changes',
+			taskId: 'wh-task',
+			title: 'Settings (beta) page',
+			url: 'http://127.0.0.1:5000/',
+			duration: '2:05',
+			remarks: 3,
+			clicks: 1,
+			pages: 2,
+			summary: 'Saving is broken.',
+			points: [
+				{ severity: 'must', text: 'Save does nothing. Make Save save.' },
+				{ severity: 'none', text: 'The layout. Keep it.' }
+			],
+			errors: 1,
+			openQuestions: 1,
+			session: '/state/live-review/x/session.json'
+		});
+		expect(readReviewMessage(pack(null))?.session).toBeNull();
+	});
+
+	it('reads an approval back, with the notes the captain took', () => {
+		const text = approvalMessage(
+			{ id: 'wh-task', title: 'Settings (beta) page' },
+			'http://127.0.0.1:5000/',
+			['Lovely work.', 'The  footer\nwraps.']
+		);
+		expect(readReviewMessage(text)).toMatchObject({
+			verdict: 'approved',
+			taskId: 'wh-task',
+			title: 'Settings (beta) page',
+			url: 'http://127.0.0.1:5000/',
+			duration: null,
+			remarks: null,
+			points: [
+				{ severity: null, text: 'Lovely work.' },
+				{ severity: null, text: 'The footer wraps.' }
+			],
+			session: null
+		});
+		expect(
+			readReviewMessage(approvalMessage({ id: 'wh-task', title: 'X' }, 'http://h/', []))?.points
+		).toEqual([]);
+	});
+
+	it('is null for a Preview tab’s list and for anything else', () => {
+		expect(
+			readReviewMessage(
+				batchText({ id: 'wh-task', title: 'Settings' }, 'http://127.0.0.1:5000/', [
+					{ text: 'Bigger heading' }
+				])
+			)
+		).toBeNull();
+		expect(readReviewMessage('Preview approved for this, I think.')).toBeNull();
+		expect(readReviewMessage('')).toBeNull();
+	});
+});
+
+describe('reviewResultIn', () => {
+	const since = Date.parse('2026-12-04T10:00:00Z');
+	const msg = (o: { requestId?: string; text?: string; taskId?: string; at?: string }) => ({
+		requestId: o.requestId ?? 'wh-1',
+		text: o.text ?? approvalMessage({ id: 'wh-task', title: 'Settings' }, 'http://h/', []),
+		taskId: o.taskId ?? 'wh-task',
+		submittedAt: o.at ?? '2026-12-04T10:05:00Z'
+	});
+
+	it('finds the pack or the approval for the task, sent since the review opened', () => {
+		expect(reviewResultIn('wh-task', since, [msg({})])).toBe(true);
+		expect(reviewResultIn('wh-task', since, [msg({ at: '2026-12-04T09:59:00Z' })])).toBe(false);
+		expect(reviewResultIn('wh-task', since, [msg({ taskId: 'other' })])).toBe(false);
+		expect(reviewResultIn('wh-task', since, [msg({ text: 'An ordinary note' })])).toBe(false);
+	});
+
+	it('finds the approval sent as the answer to the task’s open question', () => {
+		const answer = msg({ requestId: 'review-1234', text: 'Decision key: merge\nAnswer: Approve' });
+		expect(reviewResultIn('wh-task', since, [answer])).toBe(true);
+		expect(reviewResultIn('wh-task', since, [{ ...answer, requestId: 'inbox-1' }])).toBe(false);
 	});
 });
 

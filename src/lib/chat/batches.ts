@@ -7,8 +7,11 @@
  * the reply Firstmate recorded. It went to
  * Firstmate's inbox as one note about the task, so it is read from
  * Wheelhouse's own record of the messages it sent, not from the transcript.
+ * A live review's result (its pack, or the captain's approval) shows the
+ * same way, as the review's summary (lib/livereview.ts `readReviewMessage`).
  * Pure, so it is unit-tested.
  */
+import { readReviewMessage, type ReviewSummary } from '../livereview';
 import { parseBatch, type Batch } from '../previewhelper';
 import type { BridgeMessage, Delivery, TaskRuns } from '../types';
 import type { Item } from './fold';
@@ -24,6 +27,8 @@ export interface ChatBatch {
 	failed: boolean;
 	/** Firstmate's reply, when it recorded one. */
 	reply: string | null;
+	/** A live review's result, summed up; null for any other list. */
+	review: ReviewSummary | null;
 }
 
 const STATUS: Record<Delivery, string> = {
@@ -34,21 +39,37 @@ const STATUS: Record<Delivery, string> = {
 	failed: 'Not delivered'
 };
 
-/** The feedback lists the captain sent, oldest first. */
+/** An approval from a live review as a list: the notes the captain took, if any. */
+const approvalBatch = (r: ReviewSummary): Batch => ({
+	taskId: r.taskId,
+	title: r.title,
+	url: r.url,
+	plugin: null,
+	items: r.points.map((p) => ({ text: p.text, points: null })),
+	live: true
+});
+
+/** The feedback lists the captain sent, and the live reviews' results, oldest first. */
 export function chatBatches(messages: BridgeMessage[]): ChatBatch[] {
 	const out: ChatBatch[] = [];
 	for (const m of messages) {
-		const batch = parseBatch(m.text);
+		const review = readReviewMessage(m.text);
+		const batch = review?.verdict === 'approved' ? approvalBatch(review) : parseBatch(m.text);
 		if (!batch) continue;
 		const seen = m.delivery === 'delivered' && !!m.acknowledged;
 		out.push({
 			id: m.requestId,
 			at: m.submittedAt,
 			batch,
-			status: seen ? 'Seen by Firstmate, which passes it to the same task' : STATUS[m.delivery],
+			status: seen
+				? review?.verdict === 'approved'
+					? 'Seen by Firstmate, as your go for its pull request'
+					: 'Seen by Firstmate, which passes it to the same task'
+				: STATUS[m.delivery],
 			seen,
 			failed: m.delivery === 'failed',
-			reply: m.reply?.body ?? null
+			reply: m.reply?.body ?? null,
+			review
 		});
 	}
 	return out;

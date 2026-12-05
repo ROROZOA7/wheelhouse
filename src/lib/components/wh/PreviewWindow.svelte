@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { Box } from '$lib/motion';
-	import { liveReviewHref, liveReviewOn } from '$lib/client/livereview.svelte';
+	import { liveReviewHref, liveReviewOn, reviewOpened } from '$lib/client/livereview.svelte';
 	import { reviewSurface } from '$lib/client/reviewsurface';
 	import PreviewStudio from './PreviewStudio.svelte';
 
@@ -41,6 +41,7 @@
 	onMount(() => {
 		if (!live || !taskId) return;
 		const href = liveReviewHref(taskId);
+		reviewOpened(taskId);
 		const tab = window.open(href, '_blank');
 		// The previewed page (a project's own code) gets no hold on this Wheelhouse tab.
 		if (tab) tab.opener = null;
