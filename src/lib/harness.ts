@@ -1,4 +1,4 @@
-export const HARNESSES = ['claude', 'codex', 'opencode', 'pi', 'grok'] as const;
+export const HARNESSES = ['claude', 'codex', 'opencode', 'pi', 'omp', 'grok'] as const;
 export type Harness = (typeof HARNESSES)[number];
 
 /** How the page names each tool to the captain. */
@@ -7,6 +7,7 @@ export const HARNESS_NAMES: Record<Harness, string> = {
 	codex: 'Codex',
 	opencode: 'OpenCode',
 	pi: 'Pi',
+	omp: 'Oh My Pi',
 	grok: 'Grok'
 };
 

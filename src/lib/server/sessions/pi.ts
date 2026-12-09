@@ -93,7 +93,12 @@ function contentText(content: unknown): string {
 		.join('\n');
 }
 
-function normalize(entry: Record<string, unknown>, sessionId: string): TranscriptRecord[] {
+/** One entry of a Pi-family session as the chat's records; `prefix` keeps ids apart from another agent's. */
+export function nativeEntryRecords(
+	entry: Record<string, unknown>,
+	sessionId: string,
+	prefix = 'pi'
+): TranscriptRecord[] {
 	if (
 		entry.type !== 'message' ||
 		typeof entry.id !== 'string' ||
@@ -102,7 +107,7 @@ function normalize(entry: Record<string, unknown>, sessionId: string): Transcrip
 		return [];
 	const message = object(entry.message);
 	if (!message || !Number.isFinite(Date.parse(entry.timestamp))) return [];
-	const uuid = `pi:${sessionId}:${entry.id}`;
+	const uuid = `${prefix}:${sessionId}:${entry.id}`;
 	const timestamp = entry.timestamp;
 	if (message.role === 'user') {
 		const content = contentText(message.content);
@@ -121,7 +126,7 @@ function normalize(entry: Record<string, unknown>, sessionId: string): Transcrip
 					content: [
 						{
 							type: 'tool_result',
-							tool_use_id: `pi:${sessionId}:${message.toolCallId}`,
+							tool_use_id: `${prefix}:${sessionId}:${message.toolCallId}`,
 							content: contentText(message.content),
 							is_error: message.isError === true
 						}
@@ -154,7 +159,7 @@ function normalize(entry: Record<string, unknown>, sessionId: string): Transcrip
 		return [
 			{
 				type: 'tool_use',
-				id: `pi:${sessionId}:${block.id}`,
+				id: `${prefix}:${sessionId}:${block.id}`,
 				name: names[block.name] ?? block.name,
 				input: { ...input, ...(typeof input.path === 'string' ? { file_path: input.path } : {}) }
 			}
@@ -254,7 +259,7 @@ export async function piSnapshot(opts: {
 			branch.push(entry);
 			leaf = typeof entry.parentId === 'string' ? entry.parentId : null;
 		}
-		const records = branch.reverse().flatMap((entry) => normalize(entry, sessionId));
+		const records = branch.reverse().flatMap((entry) => nativeEntryRecords(entry, sessionId));
 		return {
 			source: { how: 'hook', file, truncated: records.length > MAX_RECORDS },
 			records: records.slice(-MAX_RECORDS)

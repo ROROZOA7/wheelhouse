@@ -8,7 +8,7 @@ Everything Wheelhouse does, page by page, and how it runs Firstmate. For the sho
 - A Firstmate checkout and its operational home (the directory with `state/` and `data/`); without one, `wheelhouse open` opens the [setup wizard](#setting-up-firstmate), which clones it. Wheelhouse starts Firstmate's session there when none is running (see [The Firstmate session](#the-firstmate-session)); it never stops or reconfigures Firstmate.
 - Whatever Firstmate's own scripts need (bash, python3, git).
 - Optional: the GitHub CLI (`gh`), used to read a pull request's state and checks when Firstmate has no cached observation of it, and by the GitHub checks a [passage file](passages.md) declares.
-- `tmux` and the agent Firstmate runs in (Claude Code by default; Codex, Pi or Grok, chosen in the setup wizard or with `--harness`) on your `PATH`, to run and talk to Firstmate from Wheelhouse. With the experimental herdr backend, herdr 0.7.4 or newer replaces tmux (see [Running the session in herdr](#running-the-session-in-herdr-experimental)). Without them Wheelhouse says so, still shows a Firstmate session running elsewhere (read-only), and the rest works as usual.
+- `tmux` and the agent Firstmate runs in on your `PATH`, to run and talk to Firstmate from Wheelhouse: Claude Code by default, or Codex, Pi or Grok (chosen in the setup wizard or with `--harness`), or read-only Oh My Pi with `--harness omp`. With the experimental herdr backend, herdr 0.7.4 or newer replaces tmux (see [Running the session in herdr](#running-the-session-in-herdr-experimental)). Without them Wheelhouse says so, still shows a Firstmate session running elsewhere (read-only), and the rest works as usual.
 
 ## Use
 

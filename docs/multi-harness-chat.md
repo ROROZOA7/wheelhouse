@@ -1,7 +1,7 @@
 # Shared chat across coding tools
 
 The goal is Wheelhouse's existing chat and composer for Claude Code, Codex,
-OpenCode, Pi and Grok. A full terminal is an optional drawer for unsupported native
+OpenCode, Pi and Grok, plus read-only Oh My Pi (`omp`). A full terminal is an optional drawer for unsupported native
 screens. Firstmate's source, hooks and supervision contracts stay unchanged.
 
 ## Design
@@ -21,6 +21,12 @@ limits, deduplication and SSE. Codex owns validation and native event conversion
 Native item IDs remain stable across replay, and tool call IDs join starts and
 results. Injected instructions and raw duplicated model records are not shown
 as human messages.
+
+Oh My Pi is a Pi fork with its own store and no receipt for a session Wheelhouse
+did not start. Wheelhouse reads the newest Pi v3 session file for the checkout
+(home-relative bucket under `~/.omp/agent/sessions`, tolerant of omp's own
+title/custom/compaction lines) and follows the branch appended last. It never
+starts or types into an omp session; replies go to Firstmate's inbox.
 
 Grok's interactive TUI takes no hook or extension for a single launch, and
 adding one to the captain's own Grok settings or to Firstmate's checkout is out

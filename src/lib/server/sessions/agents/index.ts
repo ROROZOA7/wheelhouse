@@ -2,6 +2,7 @@ import type { Harness } from '../../../harness';
 import { claude } from './claude';
 import { codex } from './codex';
 import { grok } from './grok';
+import { omp } from './omp';
 import { openCode } from './opencode';
 import { pi } from './pi';
 import type { PrimaryAgent } from './types';
@@ -22,5 +23,6 @@ export const AGENTS: Record<Harness, PrimaryAgent> = {
 	codex,
 	opencode: openCode,
 	pi,
+	omp,
 	grok
 };

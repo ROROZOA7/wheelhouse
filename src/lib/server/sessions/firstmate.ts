@@ -484,6 +484,11 @@ export class FirstmateSession {
 				"Wheelhouse could not read Firstmate's session lock, so it did not start a session (it never risks a second one)."
 			);
 		}
+		if (AGENTS[this.harness].externalOnly)
+			return this.view(
+				'unavailable',
+				`${HARNESS_NAMES[this.harness]} runs in a terminal outside Wheelhouse. Start Firstmate in it there; Wheelhouse reads its conversation and sends your messages to its inbox.`
+			);
 		const binary = this.find(this.harness);
 		if (!binary) return this.view('unavailable', `${this.harness} is no longer on PATH.`);
 		try {
@@ -548,7 +553,7 @@ export class FirstmateSession {
 	): Promise<ConversationSnapshot | null> | undefined {
 		const agent = AGENTS[harness];
 		if (agent.chat.kind !== 'snapshot') return undefined;
-		return state === 'ours'
+		return state === 'ours' || agent.chat.external
 			? agent.chat.read(this.context(), this.launchOf(agent))
 			: Promise.resolve(null);
 	}

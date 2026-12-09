@@ -25,6 +25,7 @@ import {
 	type Run
 } from './tmux';
 import { HerdrBackend } from './herdr';
+import { ompBucketName } from './omp';
 import { sessionWaitAlert, terminalWait } from '$lib/bell';
 import { fakeHerdr, type FakeHerdr } from '../../../../tests/helpers/fake-herdr';
 
@@ -564,6 +565,61 @@ describe('status', () => {
 		expect((await inside.status()).reason).toMatch(/inside the Firstmate home/);
 		live = 'broken';
 		expect((await session().status()).state).toBe('unavailable');
+	});
+});
+
+describe('an external-only harness', () => {
+	const writeSession = () => {
+		const bucket = path.join(root, '.omp', 'agent', 'sessions', ompBucketName(firstmateDir, root));
+		mkdirSync(bucket, { recursive: true });
+		const file = path.join(bucket, 'session.jsonl');
+		writeFileSync(
+			file,
+			[
+				JSON.stringify({ type: 'title', v: 1, title: 'Work', source: 'auto' }),
+				JSON.stringify({ type: 'session', version: 3, id: 'omp-1', cwd: firstmateDir }),
+				JSON.stringify({
+					type: 'message',
+					id: 'm1',
+					parentId: null,
+					timestamp: '2026-12-03T07:24:27.588Z',
+					message: { role: 'user', content: 'Hello from omp' }
+				}),
+				''
+			].join('\n')
+		);
+		return file;
+	};
+	const omp = (extra: Partial<ConstructorParameters<typeof FirstmateSession>[0]> = {}) =>
+		session({
+			harness: 'omp',
+			find: (name) => (name === 'tmux' ? TMUX : name === 'omp' ? '/opt/bin/omp' : null),
+			...extra
+		});
+
+	it('is external and read-only when omp holds Firstmate’s lock', async () => {
+		lock = 'held';
+		writeSession();
+		expect(await omp().status()).toMatchObject({
+			state: 'external',
+			harness: 'omp',
+			canSend: false
+		});
+	});
+
+	it('reads the omp conversation for the checkout', async () => {
+		lock = 'held';
+		writeSession();
+		const snapshot = await omp().snapshot('external', 'omp');
+		expect(snapshot?.records).toHaveLength(1);
+		expect(snapshot?.records[0].message?.content).toBe('Hello from omp');
+	});
+
+	it('never launches omp from Wheelhouse', async () => {
+		const v = await omp().ensure();
+		expect(v.state).toBe('unavailable');
+		expect(v.reason).toMatch(/outside Wheelhouse/);
+		expect(tmuxCalls().some((a) => a[0] === 'new-session')).toBe(false);
 	});
 });
 

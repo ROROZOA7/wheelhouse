@@ -107,7 +107,7 @@ The arrow-up icon in the header says when a newer version is out and upgrades an
 
 Node.js 22 or newer, a Firstmate home, `tmux` (or herdr 0.7.4 or newer, with the [experimental herdr backend](docs/guide.md#running-the-session-in-herdr-experimental)), and your chosen coding tool on `PATH`. The setup wizard helps find or clone Firstmate, and installs, signs in and tests Claude Code, Codex, Pi or Grok (Grok’s own installer runs in your terminal); OpenCode signs in using its own terminal. Wheelhouse starts Firstmate, or finds the session already running.
 
-### Codex, OpenCode, Pi and Grok
+### Codex, OpenCode, Pi, Oh My Pi and Grok
 
 For an existing Firstmate checkout, select the primary harness at launch:
 
@@ -115,16 +115,19 @@ For an existing Firstmate checkout, select the primary harness at launch:
 wheelhouse open --firstmate /path/to/firstmate --harness codex
 wheelhouse open --firstmate /path/to/firstmate --harness opencode
 wheelhouse open --firstmate /path/to/firstmate --harness pi
+wheelhouse open --firstmate /path/to/firstmate --harness omp
 wheelhouse open --firstmate /path/to/firstmate --harness grok
 ```
 
 Without a flag, an interactive first launch offers the installed tools, using `fzf` when available or a numbered prompt. Wheelhouse remembers your choice in its own configuration directory. The precedence is `--harness`, `WHEELHOUSE_HARNESS`, saved choice, then the picker. Noninteractive launches with no selection retain the Claude default. An explicit flag or environment selection also becomes the saved choice.
 
-All five tools use the home page's ordinary chat and composer, with replies and tool activity in the same view. Wheelhouse preserves their native primary sessions and project extensions. Claude Code skips permission prompts by default; Codex bypasses command approvals, sandboxing and hook trust prompts. OpenCode starts with `--auto` to approve permission requests automatically, while explicit deny rules remain enforced. The terminal drawer remains optional for unsupported dialogs, model selection, custom question forms and sign-in. Native slash commands can be typed directly; autocomplete suggestions remain Claude-specific. `--no-skip-permissions` applies to Claude Code only.
+Those five tools use the home page's ordinary chat and composer, with replies and tool activity in the same view. Wheelhouse preserves their native primary sessions and project extensions. Claude Code skips permission prompts by default; Codex bypasses command approvals, sandboxing and hook trust prompts. OpenCode starts with `--auto` to approve permission requests automatically, while explicit deny rules remain enforced. The terminal drawer remains optional for unsupported dialogs, model selection, custom question forms and sign-in. Native slash commands can be typed directly; autocomplete suggestions remain Claude-specific. `--no-skip-permissions` applies to Claude Code only.
+
+Oh My Pi (`omp`) is read-only: start Firstmate in omp in a terminal, then open Wheelhouse. It finds the newest omp session for the Firstmate checkout under `~/.omp/agent/sessions`, follows its live branch, and sends your messages to Firstmate's inbox; it never starts or types into an omp session. A session Wheelhouse did not start has no receipt naming its branch, so the newest session file for the checkout is the one shown.
 
 Codex starts with `--dangerously-bypass-approvals-and-sandbox` and `--dangerously-bypass-hook-trust`, and adds a SessionStart observer alongside existing hooks. Its receipt identifies the exact session and launch; no newest-conversation guess is used. Recognized numbered dialogs become choice cards. OpenCode uses its TUI's authenticated loopback API for messages and explicit permission replies. Pi starts with `--approve` to trust project-local files for the run; its tools already run without built-in approval prompts or sandboxing. It adds an observer extension and follows the active session branch, excluding abandoned branches. Grok starts as Firstmate's own instructions start it (`grok --trust`), with a conversation id Wheelhouse chooses, so the chat reads exactly that conversation, or one the same Grok has opened since with `/new` or `/clear`; no hook or extension is added. Stopping a turn presses Ctrl+C, Grok's own cancel key, only while a turn is running, and never twice within the second in which Grok would take the second press as a request to quit. Codex, Pi and Grok display message segments when their tools persist them, rather than individual token deltas.
 
-The adapters were checked against Codex 0.167.2's canonical events, OpenCode 1.19.5's native session API, Pi 1.5.2's v3 session files, and Grok 1.0.77's session update log. Older formats are not guaranteed. Claude headroom remains Claude-specific. The preview helper and feedback summaries run on Claude Code or on Grok, chosen apart from the agent Firstmate runs in (checked against Grok 1.0.77). See the [implementation plan and verification](docs/multi-harness-chat.md).
+The adapters were checked against Codex 0.167.2's canonical events, OpenCode 1.19.5's native session API, Pi 1.5.2's v3 session files, Oh My Pi 18.15.0's v3 session files (read-only), and Grok 1.0.77's session update log. Older formats are not guaranteed. Claude headroom remains Claude-specific. The preview helper and feedback summaries run on Claude Code or on Grok, chosen apart from the agent Firstmate runs in (checked against Grok 1.0.77). See the [implementation plan and verification](docs/multi-harness-chat.md).
 
 Firstmate's own support for these primary tools must be present in your checkout. Wheelhouse does not modify Firstmate to add support. A running primary is reused, including its original tool, after a Wheelhouse restart. Sessions launched by the earlier terminal-only integration need one restart to install their observer or private API binding. Exit the primary in its drawer, then start it again from Wheelhouse. To switch tools, exit the primary first and relaunch Wheelhouse with the new selection. Closing Wheelhouse leaves the primary running.
 

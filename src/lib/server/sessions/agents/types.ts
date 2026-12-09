@@ -101,6 +101,11 @@ export type AgentChat<L extends AgentLaunch = AgentLaunch> =
 			kind: 'snapshot';
 			/** The conversation of the session Wheelhouse runs; null when it cannot be bound yet. */
 			read(ctx: AgentContext, launch: L | null): Promise<ConversationSnapshot | null>;
+			/**
+			 * The conversation is found from the checkout alone, so a session another
+			 * terminal runs can be read too (read-only; its replies go to Firstmate's inbox).
+			 */
+			external?: boolean;
 	  };
 
 /** A new launch: the command to run, the variables that mark it, and the launch they start. */
@@ -139,8 +144,13 @@ export interface PrimaryAgent<L extends AgentLaunch = AgentLaunch> {
 	readonly menuOpen: string;
 	/** Why nothing is typed into a launch that is not `chatReady`. */
 	readonly restartToChat: string;
-	/** Where its conversation is read from. */
+	/** Which of the agent's files hold its conversation, and how to read them. */
 	readonly chat: AgentChat<L>;
+	/**
+	 * Wheelhouse never starts this harness's session; it only reads one running
+	 * in a terminal. Starting Firstmate here says so instead.
+	 */
+	readonly externalOnly?: boolean;
 }
 
 /** One running launch of one agent. */
